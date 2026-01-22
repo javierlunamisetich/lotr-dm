@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Local AI Dungeon Master
+Comment=Run tabletop RPGs with an AI Game Master
+Exec=/home/javier/Desktop/dm/launch.sh
+Icon=/home/javier/Desktop/dm/assets/icon.png
+Path=/home/javier/Desktop/dm
+Terminal=true
+Categories=Game;RolePlaying;
+Keywords=RPG;Dungeon;Master;AI;Gemini;
