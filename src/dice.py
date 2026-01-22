@@ -41,9 +41,10 @@ def roll_success_die(weary: bool = False) -> Tuple[int, str]:
         
     return value, display
 
-def roll_pool(success_dice: int, weary: bool = False) -> Dict:
+def roll_pool(success_dice: int, weary: bool = False, target_number: int = None) -> Dict:
     """
     Rolls a pool of dice: 1 Feat Die + N Success Dice.
+    If target_number is provided, calculates success level.
     """
     feat_val, feat_str = roll_feat_die(weary)
     
@@ -51,8 +52,9 @@ def roll_pool(success_dice: int, weary: bool = False) -> Dict:
     total_score = feat_val
     tengwars = 0
     
-    # If Gandalf rune, it's usually an auto-success, but we still sum for degrees of success
-    # In TOR 2e, Gandalf is auto success.
+    # If Gandalf rune, it's usually an auto-success
+    is_auto_success = (feat_val == 12)
+    is_eye = (feat_val == 0)
     
     for _ in range(success_dice):
         val, sym = roll_success_die(weary)
@@ -61,11 +63,30 @@ def roll_pool(success_dice: int, weary: bool = False) -> Dict:
         if "6t" in sym:
             tengwars += 1
             
-    return {
+    result = {
         "feat_die": feat_str,
         "success_dice": success_results,
         "total": total_score,
         "tengwars": tengwars,
-        "is_auto_success": feat_val == 12,
-        "is_eye": feat_val == 0 # Eye rolled
+        "is_auto_success": is_auto_success,
+        "is_eye": is_eye,
+        "success_level": "NONE"
     }
+    
+    if target_number is not None:
+        if is_auto_success:
+            result["success_level"] = "SUCCESS" # At least success
+            # Gandalf usually just succeeds, but Tengwars can improve quality
+            if tengwars >= 2: result["success_level"] = "EXTRAORDINARY"
+            elif tengwars >= 1: result["success_level"] = "GREAT"
+        elif is_eye:
+            result["success_level"] = "FAILURE" # Eye is 0, so likely fail, but check rules
+        else:
+            if total_score >= target_number:
+                if tengwars >= 2: result["success_level"] = "EXTRAORDINARY"
+                elif tengwars >= 1: result["success_level"] = "GREAT"
+                else: result["success_level"] = "SUCCESS"
+            else:
+                result["success_level"] = "FAILURE"
+                
+    return result

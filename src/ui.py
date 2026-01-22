@@ -60,6 +60,8 @@ def print_dm_response(response_text: str):
         padding=(1, 2)
     ))
 
+from src.audio import audio
+
 def stream_dm_response(response_generator):
     """Streams the DM's response character by character."""
     full_text = ""
@@ -70,14 +72,66 @@ def stream_dm_response(response_generator):
             text_chunk = chunk.text
             full_text += text_chunk
             
+            # Send to audio
+            audio.speak(text_chunk)
+            
             # Update the panel with the current full text
-            # We use Markdown to render it nicely
             live.update(Panel(
                 Markdown(full_text), 
                 title="[bold #006400]Maestro del Saber[/bold #006400]", 
                 border_style=COLOR_GREEN,
                 padding=(1, 2)
             ))
+
+def get_user_input() -> str:
+    audio_status = "[bold green]ON[/bold green]" if audio.enabled else "[dim red]OFF[/dim red]"
+    console.print(f"[dim]Comandos: /roll [N] | /save | /voice ({audio_status}) | /quit[/dim]")
+    return Prompt.ask(f"[bold {COLOR_GOLD}]Jugador[/bold {COLOR_GOLD}]")
+
+from src.state import state
+from src.character import party
+
+def print_state_panel():
+    """Displays the current game state (Roles, Combat, etc)."""
+    
+    # Party Table
+    party_table = Table(title="[bold]Compañía[/bold]", box=None, show_header=True)
+    party_table.add_column("Nombre", style="cyan")
+    party_table.add_column("Estado", style="white")
+    party_table.add_column("Aguante", style="green")
+    
+    for char in party.members:
+        status = []
+        if char.weary: status.append("[dim]Cansado[/dim]")
+        if char.wounded: status.append("[red]Herido[/red]")
+        status_str = ", ".join(status) if status else "Normal"
+        party_table.add_row(char.name, status_str, f"{char.endurance}/{char.max_endurance}")
+
+    # Journey Table
+    journey_table = Table(title="[bold]Roles de Viaje[/bold]", box=None, show_header=False)
+    for role, char in state.journey_roles.items():
+        if char:
+            journey_table.add_row(f"[cyan]{role}[/cyan]", char)
+            
+    # Combat Table
+    combat_table = Table(title="[bold]Posturas de Combate[/bold]", box=None, show_header=False)
+    has_combat = False
+    for stance, chars in state.combat_stances.items():
+        if chars:
+            has_combat = True
+            combat_table.add_row(f"[red]{stance}[/red]", ", ".join(chars))
+            
+    # Combine into a layout
+    # We'll use a vertical group of tables
+    from rich.console import Group
+    
+    panels = []
+    if party.members: panels.append(party_table)
+    if any(state.journey_roles.values()): panels.append(journey_table)
+    if has_combat: panels.append(combat_table)
+    
+    if panels:
+        console.print(Panel(Group(*panels), title="[bold]Estado de la Partida[/bold]", border_style="blue", padding=(0, 2)))
 
 def print_dice_result(result: dict):
     """Displays the result of a dice roll using visual tiles."""
@@ -117,8 +171,15 @@ def print_dice_result(result: dict):
     if result['tengwars'] > 0:
         total_str += f" + {result['tengwars']} Tengwars"
 
+    # Success Level
+    level_str = ""
+    if result.get("success_level") != "NONE":
+        level = result["success_level"]
+        color = "green" if "SUCCESS" in level else "red"
+        level_str = f"\n[bold {color}]{level}[/bold {color}]"
+
     console.print(Panel(
-        f"{visual_row}\n\n[bold]Total: {total_str}[/bold]",
+        f"{visual_row}\n\n[bold]Total: {total_str}[/bold]{level_str}",
         title="[bold #FFD700]Resultado de la Tirada[/bold #FFD700]",
         border_style=COLOR_GOLD,
         padding=(1, 2)

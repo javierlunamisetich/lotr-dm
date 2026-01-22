@@ -33,6 +33,10 @@ def main():
 
     # Initialize DM
     dm = DungeonMaster(api_key=api_key)
+    
+    # Start Audio
+    from src.audio import audio
+    audio.start()
 
     # Main Menu
     choice = ui.select_action()
@@ -65,7 +69,24 @@ def main():
         save_path = ui.Prompt.ask("Ruta del archivo de guardado", default="savegame.json")
         with ui.show_loading("Cargando Partida..."):
             try:
-                dm.load_game_from_file(save_path)
+                import json
+                from src.state import state
+                from src.character import party
+                
+                with open(save_path, 'r') as f:
+                    data = json.load(f)
+                
+                # Check if it's a legacy save (list) or new save (dict)
+                if isinstance(data, list):
+                    dm.start_game(history=data)
+                else:
+                    dm.start_game(history=data.get("history", []))
+                    state.load_dict(data.get("state", {}))
+                    # Re-populate party
+                    loaded_party = party.from_dict(data.get("party", {}))
+                    party.members = loaded_party.members
+                    party.fellowship_pool = loaded_party.fellowship_pool
+
                 ui.print_system_message("Partida cargada correctamente.")
                 history = dm.get_history()
                 if history:
@@ -83,37 +104,55 @@ def main():
     # Game Loop
     while True:
         try:
+            # Show State Panel
+            ui.print_state_panel()
+            
             user_input = ui.get_user_input()
             
             if not user_input.strip():
                 continue
 
             # Command Handling
+            if user_input.lower().startswith('/char add'):
+                name = user_input[10:].strip()
+                if name:
+                    from src.character import party, Character
+                    new_char = Character(name)
+                    party.add_member(new_char)
+                    ui.print_system_message(f"Personaje '{name}' añadido a la compañía.")
+                else:
+                    ui.print_error("Uso: /char add [Nombre]")
+                continue
+
             if user_input.lower().startswith('/roll'):
                 parts = user_input.lower().split()
                 success_dice = 0
                 weary = False
+                tn = None
                 
-                # Parse args: /roll 3 weary
-                for part in parts[1:]:
+                # Parse args: /roll 3 weary tn 14
+                i = 1
+                while i < len(parts):
+                    part = parts[i]
                     if part.isdigit():
-                        success_dice = int(part)
+                        if i > 1 and parts[i-1] == 'tn':
+                            tn = int(part)
+                        else:
+                            success_dice = int(part)
                     elif 'cansado' in part or 'weary' in part:
                         weary = True
+                    i += 1
                 
-                result = dice.roll_pool(success_dice, weary)
+                result = dice.roll_pool(success_dice, weary, target_number=tn)
                 ui.print_dice_result(result)
                 
-                # Send roll result to DM so it knows what happened
+                # Send roll result to DM
                 roll_summary = f"[SYSTEM] Player rolled: Total {result['total']} (Feat: {result['feat_die']}, Success: {result['success_dice']})"
                 if result['is_auto_success']: roll_summary += " - AUTOMATIC SUCCESS (Gandalf)"
                 if result['is_eye']: roll_summary += " - EYE OF SAURON"
+                if result.get("success_level") != "NONE": roll_summary += f" - Result: {result['success_level']}"
                 
-                # Stream the DM's reaction
                 with ui.show_loading("El Maestro del Saber evalúa tu tirada..."):
-                    # We start the request, but we don't stream the *thinking* part, 
-                    # we stream the *response* part.
-                    # Actually, show_loading is a context manager, so it stops when we enter the streaming block.
                     pass
                 
                 response_stream = dm.send_message(roll_summary, stream=True)
@@ -123,14 +162,45 @@ def main():
             if user_input.lower() in ['/quit', '/exit']:
                 if ui.Prompt.ask("¿Guardar antes de salir?", choices=["s", "n"], default="s") == "s":
                     save_path = ui.Prompt.ask("Nombre del archivo", default="savegame.json")
-                    dm.save_game(save_path)
+                    
+                    # Save everything
+                    from src.state import state
+                    from src.character import party
+                    import json
+                    
+                    full_save = {
+                        "history": dm.get_history(),
+                        "state": state.to_dict(),
+                        "party": party.to_dict()
+                    }
+                    
+                    with open(save_path, 'w') as f:
+                        json.dump(full_save, f, indent=2)
+                        
                     ui.print_system_message(f"Guardado en {save_path}")
                 break
             
             if user_input.lower() == '/save':
                 save_path = ui.Prompt.ask("Nombre del archivo", default="savegame.json")
-                dm.save_game(save_path)
+                from src.state import state
+                from src.character import party
+                import json
+                
+                full_save = {
+                    "history": dm.get_history(),
+                    "state": state.to_dict(),
+                    "party": party.to_dict()
+                }
+                
+                with open(save_path, 'w') as f:
+                    json.dump(full_save, f, indent=2)
                 ui.print_system_message(f"Guardado en {save_path}")
+                continue
+
+            if user_input.lower() == '/voice':
+                is_on = audio.toggle()
+                status = "ACTIVADA" if is_on else "DESACTIVADA"
+                ui.print_system_message(f"Voz {status}")
                 continue
 
             # Regular chat
