@@ -1,5 +1,7 @@
-from typing import Dict, List, Optional
-import json
+from typing import Dict
+from src.engine.journal import Journal
+from src.engine.world import WorldState
+from src.engine.character import party, Party
 
 class GameState:
     def __init__(self):
@@ -19,9 +21,16 @@ class GameState:
             "Esperanza": 0,
             "Sombra": 0
         }
-        self.phase = "Aventura" # Aventura or Comunidad
+        self.phase = "Aventura"
         self.notes = []
-        self.quests = [] # List of {name: str, status: str}
+        self.quests = []
+        
+        # Persistence (Block C)
+        self.journal = Journal()
+        self.world = WorldState()
+        
+        # Party reference
+        self.party = party
 
     def toggle_phase(self):
         if self.phase == "Aventura":
@@ -43,13 +52,11 @@ class GameState:
             self.combat_stances[stance] = []
 
     def update_quest(self, name: str, status: str):
-        """Updates or adds a quest. Status: 'Active', 'Completed', 'Failed'"""
-        # Check if exists
+        """Updates or adds a quest."""
         for q in self.quests:
             if q['name'] == name:
                 q['status'] = status
                 return
-        # Add new
         self.quests.append({"name": name, "status": status})
 
     def to_dict(self) -> Dict:
@@ -59,7 +66,10 @@ class GameState:
             "combat": self.combat_stances,
             "resources": self.resources,
             "notes": self.notes,
-            "quests": self.quests
+            "quests": self.quests,
+            "journal": self.journal.to_dict(),
+            "world": self.world.to_dict(),
+            "party": self.party.to_dict()
         }
     
     def load_dict(self, data: Dict):
@@ -69,6 +79,13 @@ class GameState:
         self.resources = data.get("resources", self.resources)
         self.notes = data.get("notes", self.notes)
         self.quests = data.get("quests", self.quests)
+        
+        if "journal" in data:
+            self.journal = Journal.from_dict(data["journal"])
+        if "world" in data:
+            self.world = WorldState.from_dict(data["world"])
+        if "party" in data:
+            self.party = Party.from_dict(data["party"])
 
 # Global instance
 state = GameState()

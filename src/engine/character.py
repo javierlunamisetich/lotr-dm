@@ -17,42 +17,59 @@ class Weapon:
         return cls(**data)
 
 class Character:
-    def __init__(self, name: str, role: str = ""):
+    def __init__(self, name: str, culture: str = "", calling: str = ""):
         self.name = name
-        self.role = role # e.g. "Champion", "Treasure Hunter"
-        self.calling = "" # e.g. Captain, Scholar
+        self.culture = culture
+        self.calling = calling
         
         # Attributes
-        self.strength = 0
-        self.heart = 0
-        self.wits = 0
+        self.strength = 4
+        self.heart = 4
+        self.wits = 4
+        
+        # Derived
+        self.parry = 12  # Base parry
         
         # Status
         self.endurance = 20
         self.max_endurance = 20
         self.hope = 10
         self.max_hope = 10
-        self.shadow = 0 # Current Shadow points
-        self.shadow_scars = [] # List of flaws/scars
+        self.shadow = 0
+        self.shadow_scars = []
         self.wounded = False
         
         # Load & Fatigue
-        self.load = 0 # Gear load
-        self.fatigue = 0 # Travel fatigue
+        self.load = 0
+        self.fatigue = 0
+        
+        # Conditions
+        self.inspired = False
         
         # Gear
         self.weapons: List[Weapon] = []
         self.armor = 0
         self.shield = 0
         
+        # Skills (Name -> Rank)
+        self.skills: Dict[str, int] = {}
+        
     @property
     def weary(self) -> bool:
         """Character is Weary if current Endurance <= Total Load (Load + Fatigue)."""
         total_load = self.load + self.fatigue
         return self.endurance <= total_load
+
+    def short_rest(self):
+        """Recover Heart rating in Endurance."""
+        recovery = self.heart
+        self.endurance = min(self.max_endurance, self.endurance + recovery)
         
-        # Skills (Name -> Rank)
-        self.skills: Dict[str, int] = {}
+    def long_rest(self):
+        """Recover full Endurance, reset Fatigue, recover Hope."""
+        self.endurance = self.max_endurance
+        self.fatigue = 0
+        self.hope = min(self.max_hope, self.hope + 2)
 
     def add_weapon(self, weapon: Weapon):
         self.weapons.append(weapon)
@@ -68,7 +85,7 @@ class Character:
     def to_dict(self):
         return {
             "name": self.name,
-            "role": self.role,
+            "culture": self.culture,
             "calling": self.calling,
             "attributes": {"strength": self.strength, "heart": self.heart, "wits": self.wits},
             "status": {
@@ -78,7 +95,8 @@ class Character:
                 "shadow_scars": self.shadow_scars,
                 "load": self.load,
                 "fatigue": self.fatigue,
-                "wounded": self.wounded
+                "wounded": self.wounded,
+                "inspired": self.inspired
             },
             "weapons": [w.to_dict() for w in self.weapons],
             "skills": self.skills
@@ -86,13 +104,12 @@ class Character:
 
     @classmethod
     def from_dict(cls, data):
-        char = cls(data["name"], data.get("role", ""))
-        char.calling = data.get("calling", "")
+        char = cls(data["name"], data.get("culture", ""), data.get("calling", ""))
         
         attrs = data.get("attributes", {})
-        char.strength = attrs.get("strength", 0)
-        char.heart = attrs.get("heart", 0)
-        char.wits = attrs.get("wits", 0)
+        char.strength = attrs.get("strength", 4)
+        char.heart = attrs.get("heart", 4)
+        char.wits = attrs.get("wits", 4)
         
         status = data.get("status", {})
         char.endurance = status.get("endurance", 20)
@@ -104,6 +121,7 @@ class Character:
         char.load = status.get("load", 0)
         char.fatigue = status.get("fatigue", 0)
         char.wounded = status.get("wounded", False)
+        char.inspired = status.get("inspired", False)
         
         char.weapons = [Weapon.from_dict(w) for w in data.get("weapons", [])]
         char.skills = data.get("skills", {})

@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 PYTHON_EXEC="/home/javier/anaconda3/bin/python3"
 
 echo "Launching Local AI Dungeon Master..."
-"$PYTHON_EXEC" main.py
+"$PYTHON_EXEC" -m streamlit run app.py
 
 # Keep window open if it crashes
 echo ""

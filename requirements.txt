@@ -2,3 +2,4 @@ google-generativeai
 rich
 pypdf
 python-dotenv
+streamlit

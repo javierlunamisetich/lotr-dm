@@ -1,14 +1,10 @@
 import os
-import google.generativeai as genai
 from typing import List, Optional
 import json
+from src.ai.provider import GeminiProvider, LLMProvider
 
 class DungeonMaster:
     def __init__(self, api_key: str, model_name: str = "gemini-2.0-flash-exp"):
-        genai.configure(api_key=api_key)
-        self.model = genai.GenerativeModel(model_name)
-        self.chat = None
-        self.context_text = ""
         self.system_instruction = (
             "Eres un experto Maestro del Saber (Loremaster) para el juego de rol 'El Anillo Único' (The One Ring) 2ª Edición. "
             "Tienes tres roles distintos que debes equilibrar:\n"
@@ -29,6 +25,10 @@ class DungeonMaster:
             "- Si ocurre un evento clave: `[EVENT: Nombre del Evento]`\n"
             "- Si cambia una misión: `[QUEST_UPDATE: Nombre de la Misión | Estado (Activa/Completada/Fallida)]`"
         )
+        
+        # Initialize Provider (Default to Gemini for now)
+        self.provider: LLMProvider = GeminiProvider(api_key, model_name, self.system_instruction)
+        self.context_text = ""
 
     def load_context(self, text: str):
         """Loads context text (e.g. from PDFs) into the DM's knowledge."""
@@ -52,27 +52,19 @@ class DungeonMaster:
         if history:
             initial_history.extend(history)
             
-        self.chat = self.model.start_chat(history=initial_history)
+        self.provider.start_chat(initial_history)
 
     def send_message(self, message: str, stream: bool = False):
         """Sends a message to the DM and gets the response."""
-        if not self.chat:
-            raise RuntimeError("Game not started. Call start_game() first.")
-        
-        response = self.chat.send_message(message, stream=stream)
-        if stream:
-            return response
-        return response.text
+        return self.provider.send_message(message, stream=stream)
 
     def get_history(self) -> List[dict]:
         """Returns the chat history for saving."""
-        if not self.chat:
-            return []
-        
-        serializable_history = []
-        for content in self.chat.history:
-            role = content.role
-            parts = [part.text for part in content.parts]
-            serializable_history.append({"role": role, "parts": parts})
-            
-        return serializable_history
+        if isinstance(self.provider, GeminiProvider) and self.provider.chat:
+             serializable_history = []
+             for content in self.provider.chat.history:
+                 role = content.role
+                 parts = [part.text for part in content.parts]
+                 serializable_history.append({"role": role, "parts": parts})
+             return serializable_history
+        return []

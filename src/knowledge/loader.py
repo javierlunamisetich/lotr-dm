@@ -2,50 +2,45 @@ import pypdf
 from typing import List
 import os
 
-def extract_text_from_pdf(pdf_path: str) -> str:
+from dataclasses import dataclass
+
+@dataclass
+class DocumentChunk:
+    text: str
+    source: str
+    page: int
+
+def extract_chunks_from_pdf(pdf_path: str) -> List[DocumentChunk]:
     """
-    Extracts text from a PDF file.
-    
-    Args:
-        pdf_path: Absolute path to the PDF file.
-        
-    Returns:
-        Extracted text as a single string.
+    Extracts text chunks from a PDF file.
     """
     if not os.path.exists(pdf_path):
         raise FileNotFoundError(f"PDF file not found at: {pdf_path}")
     
-    text_content = []
+    chunks = []
     try:
         reader = pypdf.PdfReader(pdf_path)
-        for page in reader.pages:
+        filename = os.path.basename(pdf_path)
+        for i, page in enumerate(reader.pages):
             text = page.extract_text()
             if text:
-                text_content.append(text)
+                # Simple chunking by page for now
+                chunks.append(DocumentChunk(text, filename, i + 1))
     except Exception as e:
         raise RuntimeError(f"Failed to read PDF {pdf_path}: {e}")
         
-    return "\n".join(text_content)
+    return chunks
 
-def load_pdfs(pdf_paths: List[str]) -> str:
+def load_pdfs(pdf_paths: List[str]) -> List[DocumentChunk]:
     """
-    Loads multiple PDFs and combines their content.
-    
-    Args:
-        pdf_paths: List of absolute paths to PDF files.
-        
-    Returns:
-        Combined text content with headers indicating source files.
+    Loads multiple PDFs and returns a list of chunks.
     """
-    combined_text = ""
+    all_chunks = []
     for path in pdf_paths:
-        filename = os.path.basename(path)
         try:
-            content = extract_text_from_pdf(path)
-            combined_text += f"\n\n--- START OF FILE: {filename} ---\n"
-            combined_text += content
-            combined_text += f"\n--- END OF FILE: {filename} ---\n"
+            chunks = extract_chunks_from_pdf(path)
+            all_chunks.extend(chunks)
         except Exception as e:
-            print(f"Warning: Could not load {filename}: {e}")
+            print(f"Warning: Could not load {path}: {e}")
             
-    return combined_text
+    return all_chunks

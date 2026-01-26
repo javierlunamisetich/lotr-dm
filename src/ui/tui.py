@@ -104,6 +104,7 @@ def print_state_panel():
         status = []
         if char.weary: status.append("[dim]Cansado[/dim]")
         if char.wounded: status.append("[red]Herido[/red]")
+        if char.inspired: status.append("[bold yellow]Inspirado[/bold yellow]")
         status_str = ", ".join(status) if status else "Normal"
         
         shadow_str = str(char.shadow)

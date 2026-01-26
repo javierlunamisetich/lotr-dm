@@ -1,8 +1,8 @@
-# Local AI Dungeon Master - The One Ring 2e Edition
+# AI Dungeon Master - The One Ring 2e Edition
 
 **Technical Documentation**
 
-This project is a local, AI-powered Dungeon Master specifically designed for *The One Ring 2nd Edition* (El Anillo Único 2ª Edición). It leverages Google Gemini for narrative generation and a deterministic Python engine for rule enforcement.
+This project is an AI-powered Dungeon Master specifically designed for *The One Ring 2nd Edition* (El Anillo Único 2ª Edición). It leverages Google Gemini for narrative generation and a deterministic Python engine for rule enforcement.
 
 ## Architecture
 
