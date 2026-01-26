@@ -78,50 +78,79 @@ class Resolver:
         )
 
     def _resolve_combat(self, action: ActionCombat, character: Character) -> ResolutionResult:
-        # Simplified Combat Resolution
-        # 1. Find Weapon Skill
-        weapon = None
-        for w in character.weapons:
-            if w.name.lower() == action.weapon.lower():
-                weapon = w
-                break
+        """
+        Combat Resolution (TOR 2e):
+        - Dice Pool = Weapon Skill Rank (NOT Strength)
+        - TN = 20 - Strength (Strength affects accuracy/difficulty)
+        """
+        # Find weapon skill
+        weapon_skill_name = action.weapon if action.weapon else "Brawling"
+        skill_rank = character.get_skill_rank(weapon_skill_name)
         
-        if not weapon:
-            # Fallback to first weapon or brawling
-            weapon_name = action.weapon if action.weapon else "Brawling"
-            skill_rank = character.get_skill_rank(weapon_name) # Might be 0
-        else:
-            skill_rank = character.get_skill_rank(weapon.name) # Or category like Swords?
-            # For simplicity, assume skill name matches weapon name or category
-            # Let's assume the character has a skill map.
-            pass
-            
-        # For now, use Strength for TN
+        # If no specific skill, check common combat skills
+        if skill_rank == 0:
+            for skill in ["Swords", "Axes", "Bows", "Spears"]:
+                skill_rank = character.get_skill_rank(skill)
+                if skill_rank > 0:
+                    break
+        
+        # TN based on Strength
         tn = 20 - character.strength
         
         roll_result = dice.roll_pool(
-            success_dice=character.strength, # Placeholder: usually Skill Rank
+            success_dice=skill_rank,
             weary=character.weary,
             target_number=tn
         )
         
         success = "SUCCESS" in roll_result["success_level"]
-        details = f"Attacked {action.target} with {action.weapon}."
+        details = f"Attacked {action.target} with {action.weapon}. Skill Rank {skill_rank}, TN {tn}."
+        if success:
+            details += f" Hit! ({roll_result['success_level']})"
+        else:
+            details += " Miss."
         
         return ResolutionResult("COMBAT", success, roll_result["success_level"], details, roll_result)
 
     def _resolve_social(self, action: ActionSocial, character: Character) -> ResolutionResult:
-        # Use Heart for TN
+        """
+        Social Resolution (TOR 2e):
+        - Dice Pool = Social Skill Rank (Courtesy, Riddle, Song, etc.)
+        - TN = 20 - Heart
+        """
+        skill_rank = character.get_skill_rank(action.approach)
+        if skill_rank == 0:
+            # Fallback to common social skills
+            for skill in ["Courtesy", "Persuade", "Riddle", "Song", "Insight"]:
+                skill_rank = character.get_skill_rank(skill)
+                if skill_rank > 0:
+                    break
+        
         tn = 20 - character.heart
-        # Use 2 dice default for now
-        roll_result = dice.roll_pool(2, weary=character.weary, target_number=tn)
-        return ResolutionResult("SOCIAL", "SUCCESS" in roll_result["success_level"], roll_result["success_level"], f"Social interaction with {action.target}", roll_result)
+        roll_result = dice.roll_pool(skill_rank, weary=character.weary, target_number=tn)
+        
+        success = "SUCCESS" in roll_result["success_level"]
+        details = f"Social ({action.approach}) with {action.target_npc}. Skill Rank {skill_rank}, TN {tn}."
+        
+        return ResolutionResult("SOCIAL", success, roll_result["success_level"], details, roll_result)
 
     def _resolve_travel(self, action: ActionTravel, character: Character) -> ResolutionResult:
-        # Use Wits for TN
+        """
+        Travel Resolution (TOR 2e):
+        - Dice Pool = Travel Skill Rank
+        - TN = 20 - Wits
+        """
+        skill_rank = character.get_skill_rank(action.role)
+        if skill_rank == 0:
+            skill_rank = character.get_skill_rank("Travel")
+        
         tn = 20 - character.wits
-        roll_result = dice.roll_pool(2, weary=character.weary, target_number=tn)
-        return ResolutionResult("TRAVEL", "SUCCESS" in roll_result["success_level"], roll_result["success_level"], f"Traveling to {action.destination}", roll_result)
+        roll_result = dice.roll_pool(skill_rank, weary=character.weary, target_number=tn)
+        
+        success = "SUCCESS" in roll_result["success_level"]
+        details = f"Travel to {action.destination} as {action.role}. Skill Rank {skill_rank}, TN {tn}."
+        
+        return ResolutionResult("TRAVEL", success, roll_result["success_level"], details, roll_result)
 
     def resolve_protection(self, character: Character, injury_rating: int) -> ResolutionResult:
         """

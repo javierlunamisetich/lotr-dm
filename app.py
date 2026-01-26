@@ -73,8 +73,41 @@ st.markdown("""
         color: #FFD700 !important;
         font-family: 'Cinzel', serif;
     }
+    
+    /* Background Image */
+    .stApp {
+        background-image: url("app/static/background.png"); /* Streamlit serves assets/ as static? No, need base64 or serving */
+        /* Actually, simpler to just use color for now if serving is complex, but user asked for image. */
+        /* Let's try standard file serving approach or base64. */
+        /* For local file in assets/, we can use: */
+        background-image: url("https://raw.githubusercontent.com/javierlunamisetich/lotr-dm/main/assets/background.png"); /* Fallback? No. */
+        background-size: cover;
+    }
 </style>
 """, unsafe_allow_html=True)
+
+import base64
+def get_base64_of_bin_file(bin_file):
+    with open(bin_file, 'rb') as f:
+        data = f.read()
+    return base64.b64encode(data).decode()
+
+bg_img_path = "assets/background.png"
+if os.path.exists(bg_img_path):
+    bin_str = get_base64_of_bin_file(bg_img_path)
+    st.markdown(
+        f"""
+        <style>
+        .stApp {{
+            background-image: url("data:image/png;base64,{bin_str}");
+            background-size: cover;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
 
 # Initialize Engine (but don't start game loop yet if not set up)
 if "engine_initialized" not in st.session_state:
@@ -91,6 +124,10 @@ if "setup_step" not in st.session_state:
     st.session_state["setup_step"] = 1
 if "temp_chars" not in st.session_state:
     st.session_state["temp_chars"] = []
+
+# Session State for Chat (Always Initialize)
+if "messages" not in st.session_state:
+    st.session_state.messages = []
 
 # --- WIZARD FLOW ---
 if not st.session_state["setup_complete"]:
@@ -109,20 +146,41 @@ if not st.session_state["setup_complete"]:
     elif st.session_state["setup_step"] == 2:
         st.markdown(f"### Paso 2: Crear Héroes ({len(st.session_state['temp_chars']) + 1}/{st.session_state['num_players']})")
         
+        from src.engine.character import Character, CULTURES
+        
         with st.form("char_form"):
             name = st.text_input("Nombre del Héroe")
-            culture = st.selectbox("Cultura", ["Bardo", "Enano de Durin", "Elfo de Lindon", "Hobbit de la Comarca", "Hombre de Bree", "Montaraz del Norte"])
+            
+            culture_options = list(CULTURES.keys())
+            culture = st.selectbox("Cultura Heroica", culture_options)
+            
+            # Get attribute sets for selected culture
+            culture_data = CULTURES.get(culture, {})
+            attr_sets = culture_data.get("attribute_sets", [])
+            attr_labels = [s["label"] for s in attr_sets]
+            
+            selected_set_label = st.selectbox("Reparto de Atributos (Fuerza/Corazón/Mente)", attr_labels)
+            
             calling = st.selectbox("Vocación", ["Capitán", "Campeón", "Mensajero", "Erudito", "Cazatesoros", "Guardián"])
+            
+            # Show derived stats preview
+            selected_set = next((s for s in attr_sets if s["label"] == selected_set_label), None)
+            if selected_set:
+                st.caption(f"**Aguante:** {culture_data['base_endurance'] + selected_set['strength']} | **Esperanza:** {culture_data['base_hope'] + selected_set['heart']} | **Parada:** {selected_set['wits']}")
             
             submitted = st.form_submit_button("Añadir Héroe")
             if submitted and name:
-                from src.engine.character import Character
                 new_char = Character(name, culture, calling)
-                # Default stats based on calling (Simplified)
-                if calling == "Campeón": new_char.strength = 5; new_char.heart = 4; new_char.wits = 3
-                elif calling == "Cazatesoros": new_char.strength = 2; new_char.heart = 6; new_char.wits = 6
-                elif calling == "Erudito": new_char.strength = 3; new_char.heart = 4; new_char.wits = 6
-                else: new_char.strength = 4; new_char.heart = 4; new_char.wits = 4
+                
+                # Apply selected attribute set
+                if selected_set:
+                    new_char.strength = selected_set["strength"]
+                    new_char.heart = selected_set["heart"]
+                    new_char.wits = selected_set["wits"]
+                
+                # Apply cultural skills
+                cultural_skills = culture_data.get("skills", {})
+                new_char.skills = cultural_skills.copy()
                 
                 st.session_state["temp_chars"].append(new_char)
                 
@@ -168,10 +226,6 @@ if not st.session_state["setup_complete"]:
 else:
     # --- MAIN GAME INTERFACE ---
     
-    # Session State for Chat
-    if "messages" not in st.session_state:
-        st.session_state.messages = []
-
     # --- SIDEBAR ---
     with st.sidebar:
         st.image("assets/icon.png", width=100)
@@ -236,29 +290,91 @@ else:
                     st.success("Descanso corto realizado.")
                     st.rerun()
 
-    # --- MAIN CHAT ---
-    st.markdown("# Diario de Aventura")
+    # --- MAIN LAYOUT ---
+col_chat, col_context = st.columns([2, 1])
 
-    # Display Chat History
+with col_chat:
+    st.markdown("# Diario de Aventura")
+    
+    # Chat History
     chat_container = st.container()
     with chat_container:
         for message in st.session_state.messages:
             with st.chat_message(message["role"]):
                 st.markdown(message["content"])
 
-    # User Input
-    if prompt := st.chat_input("¿Qué haces ahora, aventurero?"):
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
+    # PENDING ACTION CARD
+    if engine.pending_action:
+        with st.status("🎲 **Acción Propuesta**", expanded=True) as status:
+            st.info(f"El Maestro del Saber propone: **{engine.pending_action.type}**")
+            
+            # Editable Fields
+            if hasattr(engine.pending_action, 'skill'):
+                new_skill = st.text_input("Habilidad", value=engine.pending_action.skill)
+                engine.pending_action.skill = new_skill
+            
+            if hasattr(engine.pending_action, 'tn'):
+                new_tn = st.number_input("Dificultad (TN)", value=engine.pending_action.tn)
+                engine.pending_action.tn = new_tn
+                
+            # Modifiers
+            col_mods = st.columns(3)
+            is_weary = col_mods[0].checkbox("Cansado", value=False)
+            is_favoured = col_mods[1].checkbox("Favorecida", value=False)
+            is_inspired = col_mods[2].checkbox("Inspirado (Gastar Esperanza)", value=False)
+            
+            if is_weary: engine.pending_action.modifiers.append("weary")
+            if is_favoured: engine.pending_action.modifiers.append("favoured")
+            # Inspired logic would go here (update char hope)
+            
+            col_btn1, col_btn2 = st.columns(2)
+            if col_btn1.button("🎲 TIRAR"):
+                status.update(label="Resolviendo...", state="running")
+                response = engine.resolve_pending_action(engine.pending_action)
+                st.session_state.messages.append({"role": "assistant", "content": response})
+                st.rerun()
+                
+            if col_btn2.button("❌ Cancelar"):
+                engine.pending_action = None
+                st.rerun()
 
-        with st.spinner("El Maestro del Saber consulta los pergaminos..."):
-            response = engine.process_input(prompt)
+    # User Input (Disable if pending action?)
+    if not engine.pending_action:
+        if prompt := st.chat_input("¿Qué haces ahora, aventurero?"):
+            st.session_state.messages.append({"role": "user", "content": prompt})
+            with st.chat_message("user"):
+                st.markdown(prompt)
+
+            with st.spinner("El Maestro del Saber consulta los pergaminos..."):
+                response = engine.process_input(prompt)
+                
+                # If response is a prompt for action, it will be short.
+                # If narrative, it will be long.
+                # We append it either way, but if it's a pending action, the UI will update on rerun.
+                if not engine.pending_action:
+                    st.session_state.messages.append({"role": "assistant", "content": response})
+                    with st.chat_message("assistant"):
+                        st.markdown(response)
+                else:
+                    st.rerun()
+
+with col_context:
+    st.markdown("### Contexto")
+    tab1, tab2, tab3 = st.tabs(["📜 Hoja", "🌍 Mundo", "📖 Reglas"])
+    
+    with tab1:
+        if state.party.members:
+            c = state.party.members[0]
+            st.json(c.to_dict()) # Placeholder for full sheet
+            
+    with tab2:
+        st.markdown("#### Lugares Conocidos")
+        st.json(state.world.locations)
+        st.markdown("#### NPCs")
+        st.json(state.world.npcs)
         
-        st.session_state.messages.append({"role": "assistant", "content": response})
-        with st.chat_message("assistant"):
-            st.markdown(response)
-
-    # --- FOOTER ---
-    with st.expander("Debug State"):
-        st.json(state.to_dict())
+    with tab3:
+        st.markdown("#### Consulta de Reglas")
+        rule_query = st.text_input("Buscar regla...")
+        if rule_query:
+            st.info("Búsqueda RAG pendiente de implementación visual.")

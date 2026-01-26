@@ -1,6 +1,70 @@
 from typing import List, Dict, Optional
 import json
 
+# TOR 2e Culture Data
+CULTURES = {
+    "Bardo": {
+        "base_endurance": 20, 
+        "base_hope": 8,
+        "attribute_sets": [
+            {"strength": 7, "heart": 2, "wits": 5, "label": "Guerrero (7/2/5)"},
+            {"strength": 6, "heart": 3, "wits": 5, "label": "Equilibrado (6/3/5)"},
+            {"strength": 5, "heart": 4, "wits": 5, "label": "Carismático (5/4/5)"},
+        ],
+        "skills": {"Cantar": 1, "Viajar": 2, "Percepción": 2}
+    },
+    "Enano de Durin": {
+        "base_endurance": 22, 
+        "base_hope": 8,
+        "attribute_sets": [
+            {"strength": 7, "heart": 5, "wits": 2, "label": "Herrero (7/5/2)"},
+            {"strength": 6, "heart": 4, "wits": 4, "label": "Equilibrado (6/4/4)"},
+            {"strength": 5, "heart": 6, "wits": 3, "label": "Venerable (5/6/3)"},
+        ],
+        "skills": {"Oficio": 3, "Explorar": 2, "Guerrear": 1}
+    },
+    "Elfo de Lindon": {
+        "base_endurance": 18, 
+        "base_hope": 10,
+        "attribute_sets": [
+            {"strength": 5, "heart": 3, "wits": 6, "label": "Erudito (5/3/6)"},
+            {"strength": 4, "heart": 4, "wits": 6, "label": "Equilibrado (4/4/6)"},
+            {"strength": 3, "heart": 5, "wits": 6, "label": "Bardo Élfico (3/5/6)"},
+        ],
+        "skills": {"Saber": 3, "Cantar": 2, "Percepción": 2}
+    },
+    "Hobbit de la Comarca": {
+        "base_endurance": 18, 
+        "base_hope": 10,
+        "attribute_sets": [
+            {"strength": 2, "heart": 6, "wits": 6, "label": "Gentilhobbit (2/6/6)"},
+            {"strength": 3, "heart": 5, "wits": 6, "label": "Equilibrado (3/5/6)"},
+            {"strength": 4, "heart": 4, "wits": 6, "label": "Tuk (4/4/6)"},
+        ],
+        "skills": {"Cortesía": 2, "Sigilo": 3, "Enigmas": 1}
+    },
+    "Hombre de Bree": {
+        "base_endurance": 20, 
+        "base_hope": 8,
+        "attribute_sets": [
+            {"strength": 5, "heart": 5, "wits": 4, "label": "Posadero (5/5/4)"},
+            {"strength": 6, "heart": 4, "wits": 4, "label": "Granjero (6/4/4)"},
+            {"strength": 4, "heart": 6, "wits": 4, "label": "Comerciante (4/6/4)"},
+        ],
+        "skills": {"Cortesía": 2, "Oficio": 2, "Percepción": 1}
+    },
+    "Montaraz del Norte": {
+        "base_endurance": 20, 
+        "base_hope": 8,
+        "attribute_sets": [
+            {"strength": 6, "heart": 3, "wits": 5, "label": "Cazador (6/3/5)"},
+            {"strength": 5, "heart": 4, "wits": 5, "label": "Equilibrado (5/4/5)"},
+            {"strength": 4, "heart": 5, "wits": 5, "label": "Curador (4/5/5)"},
+        ],
+        "skills": {"Explorar": 2, "Rastrear": 3, "Curar": 1}
+    },
+}
+
 class Weapon:
     def __init__(self, name: str, damage: int, edge: int, injury: int, called_shot: str = ""):
         self.name = name
@@ -22,19 +86,12 @@ class Character:
         self.culture = culture
         self.calling = calling
         
-        # Attributes
-        self.strength = 4
-        self.heart = 4
-        self.wits = 4
+        # Attributes (Default 4, should be set via attribute sets)
+        self._strength = 4
+        self._heart = 4
+        self._wits = 4
         
-        # Derived
-        self.parry = 12  # Base parry
-        
-        # Status
-        self.endurance = 20
-        self.max_endurance = 20
-        self.hope = 10
-        self.max_hope = 10
+        # Derived stats are computed via properties
         self.shadow = 0
         self.shadow_scars = []
         self.wounded = False
@@ -53,6 +110,74 @@ class Character:
         
         # Skills (Name -> Rank)
         self.skills: Dict[str, int] = {}
+        
+        # Current values (can be damaged)
+        self._current_endurance: Optional[int] = None
+        self._current_hope: Optional[int] = None
+    
+    # --- Attribute Properties ---
+    @property
+    def strength(self) -> int:
+        return self._strength
+    
+    @strength.setter
+    def strength(self, value: int):
+        self._strength = value
+        # Recalculate if needed
+        
+    @property
+    def heart(self) -> int:
+        return self._heart
+    
+    @heart.setter
+    def heart(self, value: int):
+        self._heart = value
+        
+    @property
+    def wits(self) -> int:
+        return self._wits
+    
+    @wits.setter
+    def wits(self, value: int):
+        self._wits = value
+
+    # --- Derived Stats ---
+    @property
+    def max_endurance(self) -> int:
+        """Endurance = Culture Base + Strength"""
+        base = CULTURES.get(self.culture, {"base_endurance": 20})["base_endurance"]
+        return base + self._strength
+    
+    @property
+    def endurance(self) -> int:
+        if self._current_endurance is None:
+            return self.max_endurance
+        return self._current_endurance
+    
+    @endurance.setter
+    def endurance(self, value: int):
+        self._current_endurance = value
+    
+    @property
+    def max_hope(self) -> int:
+        """Hope = Culture Base + Heart"""
+        base = CULTURES.get(self.culture, {"base_hope": 8})["base_hope"]
+        return base + self._heart
+    
+    @property
+    def hope(self) -> int:
+        if self._current_hope is None:
+            return self.max_hope
+        return self._current_hope
+    
+    @hope.setter
+    def hope(self, value: int):
+        self._current_hope = value
+    
+    @property
+    def parry(self) -> int:
+        """Parry = Wits + Shield Bonus"""
+        return self._wits + self.shield
         
     @property
     def weary(self) -> bool:

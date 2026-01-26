@@ -24,6 +24,7 @@ class GameEngine:
         self.parser: Optional[IntentionParser] = None
         self.listeners: List[Callable[[GameEvent], None]] = []
         self.current_scene: Optional[Scene] = None
+        self.pending_action: Optional[Action] = None # New: Store pending action
 
     def initialize(self, api_key: str):
         """Initializes AI components."""
@@ -47,8 +48,9 @@ class GameEngine:
 
     def process_input(self, user_input: str) -> str:
         """
-        Main loop logic: Input -> Intention -> Resolution -> Narrative.
-        Returns the narrative response.
+        Main loop logic: Input -> Intention.
+        If intention requires a roll, sets pending_action and returns a prompt.
+        If narrative, resolves immediately.
         """
         if not self.dm:
             return "Error: Engine not initialized."
@@ -57,20 +59,39 @@ class GameEngine:
         intention_dict = self.parser.parse(user_input, self.current_scene.to_dict())
         self.emit("INTENTION_DETECTED", intention_dict, f"Intention: {intention_dict['type']}")
 
-        # 2. Resolve Action
-        resolution_result = None
+        # 2. Check for Action
         action_obj = self._create_action_from_dict(intention_dict)
         
         if action_obj:
-            # Use first character for MVP
-            # In real app, we need to know WHICH character is acting
-            active_char = self.state.party.members[0] if self.state.party.members else None
-            if active_char:
-                resolution_result = resolver.resolve(action_obj, active_char)
-                self.emit("ROLL_RESOLVED", resolution_result.roll_data, resolution_result.details)
-                self.state.journal.add_entry("ROLL", resolution_result.details)
+            # PAUSE FOR USER CONFIRMATION
+            self.pending_action = action_obj
+            return f"**Propuesta de Acción:** {action_obj.type} ({getattr(action_obj, 'skill', 'General')}). ¿Confirmar?"
 
-        # 3. Narrate
+        # 3. Narrative (No Action)
+        return self._generate_narrative(user_input, intention_dict)
+
+    def resolve_pending_action(self, confirmed_action: Action) -> str:
+        """
+        Called when user confirms/modifies the pending action in the UI.
+        Resolves the roll and generates narrative.
+        """
+        self.pending_action = None # Clear pending
+        
+        resolution_result = None
+        active_char = self.state.party.members[0] if self.state.party.members else None
+        
+        if active_char:
+            resolution_result = resolver.resolve(confirmed_action, active_char)
+            self.emit("ROLL_RESOLVED", resolution_result.roll_data, resolution_result.details)
+            self.state.journal.add_entry("ROLL", resolution_result.details)
+
+        # Generate Narrative based on result
+        # We need the original input? Or just narrate the result?
+        # For simplicity, we narrate the result context.
+        user_input = f"I attempt to {confirmed_action.description} using {getattr(confirmed_action, 'skill', 'ability')}."
+        return self._generate_narrative(user_input, {"type": confirmed_action.type}, resolution_result)
+
+    def _generate_narrative(self, user_input: str, intention_dict: Dict, resolution_result: Optional[ResolutionResult] = None) -> str:
         rag_context = library.get_context_string(user_input)
         
         context_msg = f"Player Input: {user_input}\nParsed Intention: {intention_dict}\n"

@@ -98,18 +98,16 @@ def roll_pool(success_dice: int, weary: bool = False, target_number: int = None,
     
     if target_number is not None:
         if is_auto_success:
-            result["success_level"] = "SUCCESS" # At least success
-            # Gandalf usually just succeeds, but Tengwars can improve quality
+            result["success_level"] = "SUCCESS"
             if tengwars >= 2: result["success_level"] = "EXTRAORDINARY"
             elif tengwars >= 1: result["success_level"] = "GREAT"
-        elif is_eye:
-            result["success_level"] = "FAILURE" # Eye is 0, so likely fail, but check rules
+        # Eye of Sauron: value is 0, but NOT auto-fail. Math decides.
+        # If success with Eye, it's "success with complication" (Shadow gain)
+        elif total_score >= target_number:
+            if tengwars >= 2: result["success_level"] = "EXTRAORDINARY"
+            elif tengwars >= 1: result["success_level"] = "GREAT"
+            else: result["success_level"] = "SUCCESS"
         else:
-            if total_score >= target_number:
-                if tengwars >= 2: result["success_level"] = "EXTRAORDINARY"
-                elif tengwars >= 1: result["success_level"] = "GREAT"
-                else: result["success_level"] = "SUCCESS"
-            else:
-                result["success_level"] = "FAILURE"
+            result["success_level"] = "FAILURE"
                 
     return result
