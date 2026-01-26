@@ -20,6 +20,7 @@ class Character:
     def __init__(self, name: str, role: str = ""):
         self.name = name
         self.role = role # e.g. "Champion", "Treasure Hunter"
+        self.calling = "" # e.g. Captain, Scholar
         
         # Attributes
         self.strength = 0
@@ -31,13 +32,24 @@ class Character:
         self.max_endurance = 20
         self.hope = 10
         self.max_hope = 10
-        self.weary = False
+        self.shadow = 0 # Current Shadow points
+        self.shadow_scars = [] # List of flaws/scars
         self.wounded = False
+        
+        # Load & Fatigue
+        self.load = 0 # Gear load
+        self.fatigue = 0 # Travel fatigue
         
         # Gear
         self.weapons: List[Weapon] = []
         self.armor = 0
         self.shield = 0
+        
+    @property
+    def weary(self) -> bool:
+        """Character is Weary if current Endurance <= Total Load (Load + Fatigue)."""
+        total_load = self.load + self.fatigue
+        return self.endurance <= total_load
         
         # Skills (Name -> Rank)
         self.skills: Dict[str, int] = {}
@@ -49,11 +61,16 @@ class Character:
         return {
             "name": self.name,
             "role": self.role,
+            "calling": self.calling,
             "attributes": {"strength": self.strength, "heart": self.heart, "wits": self.wits},
             "status": {
                 "endurance": self.endurance, "max_endurance": self.max_endurance,
                 "hope": self.hope, "max_hope": self.max_hope,
-                "weary": self.weary, "wounded": self.wounded
+                "shadow": self.shadow,
+                "shadow_scars": self.shadow_scars,
+                "load": self.load,
+                "fatigue": self.fatigue,
+                "wounded": self.wounded
             },
             "weapons": [w.to_dict() for w in self.weapons],
             "skills": self.skills
@@ -62,6 +79,8 @@ class Character:
     @classmethod
     def from_dict(cls, data):
         char = cls(data["name"], data.get("role", ""))
+        char.calling = data.get("calling", "")
+        
         attrs = data.get("attributes", {})
         char.strength = attrs.get("strength", 0)
         char.heart = attrs.get("heart", 0)
@@ -72,7 +91,10 @@ class Character:
         char.max_endurance = status.get("max_endurance", 20)
         char.hope = status.get("hope", 10)
         char.max_hope = status.get("max_hope", 10)
-        char.weary = status.get("weary", False)
+        char.shadow = status.get("shadow", 0)
+        char.shadow_scars = status.get("shadow_scars", [])
+        char.load = status.get("load", 0)
+        char.fatigue = status.get("fatigue", 0)
         char.wounded = status.get("wounded", False)
         
         char.weapons = [Weapon.from_dict(w) for w in data.get("weapons", [])]

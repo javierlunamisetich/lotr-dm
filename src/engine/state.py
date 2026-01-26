@@ -19,7 +19,15 @@ class GameState:
             "Hope": 0,
             "Shadow": 0
         }
+        self.phase = "Adventuring" # Adventuring or Fellowship
         self.notes = []
+
+    def toggle_phase(self):
+        if self.phase == "Adventuring":
+            self.phase = "Fellowship"
+        else:
+            self.phase = "Adventuring"
+        return self.phase
 
     def update_role(self, role: str, character: str):
         if role in self.journey_roles:
@@ -35,6 +43,7 @@ class GameState:
 
     def to_dict(self) -> Dict:
         return {
+            "phase": self.phase,
             "journey": self.journey_roles,
             "combat": self.combat_stances,
             "resources": self.resources,
@@ -42,6 +51,7 @@ class GameState:
         }
     
     def load_dict(self, data: Dict):
+        self.phase = data.get("phase", "Adventuring")
         self.journey_roles = data.get("journey", self.journey_roles)
         self.combat_stances = data.get("combat", self.combat_stances)
         self.resources = data.get("resources", self.resources)

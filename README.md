@@ -1,47 +1,64 @@
-# Local AI Dungeon Master
+# Local AI Dungeon Master - The One Ring 2e Edition
 
-A local, terminal-based Dungeon Master application powered by Google Gemini. Play tabletop RPGs with an AI that understands your specific rulebooks and settings.
+**Technical Documentation**
 
-![Icon](assets/icon.png)
+This project is a local, AI-powered Dungeon Master specifically designed for *The One Ring 2nd Edition* (El Anillo Único 2ª Edición). It leverages Google Gemini for narrative generation and a deterministic Python engine for rule enforcement.
 
-## Features
+## Architecture
 
--   **Local & Private**: Runs on your machine. No data is sent to third-party servers other than Google's Gemini API.
--   **PDF Context**: Upload your own rulebooks, setting guides, or character sheets (PDF). The AI reads them and uses them as the source of truth.
--   **Persistent Worlds**: Save and load your game sessions to pick up exactly where you left off.
--   **Rich Terminal UI**: A beautiful, immersive text interface.
--   **System Agnostic**: Works with D&D 5e, Pathfinder, OSR, or any custom system you have a PDF for.
+The application follows a strict **3-Layer Architecture** to ensure separation of concerns between the AI's creativity and the game's rigid rules.
 
-## Installation
+### 1. Layer A: The Engine (`src/engine/`)
+**Responsibility**: Deterministic Rules, State Management, Math.
+-   **`dice.py`**: Implements the Feat Die (d12) and Success Dice (d6) mechanics. Handles "Gandalf Rune", "Eye of Sauron", "Weary" state (canceling 1-3), and Favoured/Ill-favoured rolls.
+-   **`character.py`**: Manages Character data (Attributes, Skills, Gear). Implements dynamic properties like `weary` (Endurance <= Load).
+-   **`state.py`**: Tracks the global Game State (Phase, Journey Roles, Combat Stances).
+-   **`combat.py`**: (Skeleton) Manages combat rounds and volleys.
+-   **`journey.py`**: (Skeleton) Manages hex travel and hazards.
 
-1.  **Clone or Download** this repository.
-2.  **Install Dependencies**:
+### 2. Layer B: Knowledge (`src/knowledge/`)
+**Responsibility**: Static Data, PDF Ingestion, RAG.
+-   **`loader.py`**: Uses `pypdf` to extract text from rulebooks.
+-   **`library.py`**: Indexes the text for the AI context. currently loads `Caja de Inicio, Reglas.pdf` and character sheets.
+
+### 3. Layer C: Interface (`src/ui/`, `src/ai/`)
+**Responsibility**: User Interaction, AI Orchestration.
+-   **`tui.py`**: A rich Terminal User Interface using the `rich` library. Displays panels for Party Status, Dice Results, and Streaming Text.
+-   **`gemini.py`**: Wrapper for the Google Generative AI SDK. Maintains the "Persona" (Referee/Narrator/Secretary) and the Chat History.
+
+## Installation & Setup
+
+### Prerequisites
+-   Python 3.10+
+-   Google Gemini API Key
+
+### Installation
+1.  Clone the repository.
+2.  Install dependencies:
     ```bash
     pip install -r requirements.txt
     ```
-3.  **Get an API Key**:
-    -   Get a free API key from [Google AI Studio](https://aistudio.google.com/).
-    -   Set it as an environment variable: `export GOOGLE_API_KEY="your_key"` OR enter it when prompted by the app.
+3.  Place your PDF rulebooks in the root directory:
+    -   `Caja de Inicio, Reglas.pdf`
+    -   `EAU_Hoja_de_personaje_y_compaa_Rellenable-SinComunidad.pdf`
+
+### Configuration
+Create a `.env` file:
+```env
+GOOGLE_API_KEY=your_api_key_here
+```
 
 ## Usage
-
-### Running via Command Line
+Run the main entry point:
 ```bash
 python main.py
 ```
 
-### Running via Desktop Icon (Linux)
-1.  Make the `.desktop` file executable (optional, depending on your DE).
-2.  Move `LocalDM.desktop` to `~/.local/share/applications/` to see it in your app menu, or just double-click it on your desktop.
+## Development
+-   **Tests**: Run `python -m unittest discover tests` to verify dice logic.
+-   **Extending**:
+    -   To add new commands, modify `main.py` loop.
+    -   To add new rules, implement them in `src/engine/` first, then expose via UI.
 
-### How to Play
-1.  **Start New Game**: Choose option 1.
-2.  **Add Context**: Enter the paths to your PDF files. The AI will ingest them.
-3.  **Adventure**: Type your actions. The DM will describe the results.
-4.  **Commands**:
-    -   `/save`: Save game.
-    -   `/quit`: Quit.
-
-## Credits
-Powered by [Google Gemini](https://deepmind.google/technologies/gemini/) and [Rich](https://github.com/Textualize/rich).
-# lotr-dm
+## License
+MIT License.

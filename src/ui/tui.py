@@ -9,6 +9,9 @@ from rich.text import Text
 from rich.table import Table
 import time
 
+from src.audio import audio
+from src.engine import state, party
+
 console = Console()
 
 # LOTR Theme Colors
@@ -60,8 +63,6 @@ def print_dm_response(response_text: str):
         padding=(1, 2)
     ))
 
-from src.audio import audio
-
 def stream_dm_response(response_generator):
     """Streams the DM's response character by character."""
     full_text = ""
@@ -88,24 +89,35 @@ def get_user_input() -> str:
     console.print(f"[dim]Comandos: /roll [N] | /save | /voice ({audio_status}) | /quit[/dim]")
     return Prompt.ask(f"[bold {COLOR_GOLD}]Jugador[/bold {COLOR_GOLD}]")
 
-from src.state import state
-from src.character import party
-
 def print_state_panel():
     """Displays the current game state (Roles, Combat, etc)."""
+    
+    # Phase Header
+    phase_color = "red" if state.phase == "Adventuring" else "green"
+    phase_icon = "⚔️" if state.phase == "Adventuring" else "🏡"
+    console.print(Panel(f"[bold {phase_color}]{phase_icon} FASE: {state.phase.upper()} {phase_icon}[/bold {phase_color}]", style=phase_color))
     
     # Party Table
     party_table = Table(title="[bold]Compañía[/bold]", box=None, show_header=True)
     party_table.add_column("Nombre", style="cyan")
     party_table.add_column("Estado", style="white")
     party_table.add_column("Aguante", style="green")
+    party_table.add_column("Carga", style="yellow")
+    party_table.add_column("Sombra", style="magenta")
     
     for char in party.members:
         status = []
         if char.weary: status.append("[dim]Cansado[/dim]")
         if char.wounded: status.append("[red]Herido[/red]")
         status_str = ", ".join(status) if status else "Normal"
-        party_table.add_row(char.name, status_str, f"{char.endurance}/{char.max_endurance}")
+        
+        shadow_str = str(char.shadow)
+        if char.shadow_scars:
+            shadow_str += f" [red]({len(char.shadow_scars)} Marcas)[/red]"
+            
+        load_str = f"{char.load + char.fatigue} ({char.load}+{char.fatigue})"
+            
+        party_table.add_row(char.name, status_str, f"{char.endurance}/{char.max_endurance}", load_str, shadow_str)
 
     # Journey Table
     journey_table = Table(title="[bold]Roles de Viaje[/bold]", box=None, show_header=False)
@@ -122,7 +134,6 @@ def print_state_panel():
             combat_table.add_row(f"[red]{stance}[/red]", ", ".join(chars))
             
     # Combine into a layout
-    # We'll use a vertical group of tables
     from rich.console import Group
     
     panels = []
@@ -171,6 +182,11 @@ def print_dice_result(result: dict):
     if result['tengwars'] > 0:
         total_str += f" + {result['tengwars']} Tengwars"
 
+    # Modifiers
+    mod_str = ""
+    if result.get('favoured'): mod_str = "\n[bold green](Favorecida)[/bold green]"
+    if result.get('ill_favoured'): mod_str = "\n[bold red](Desfavorecida)[/bold red]"
+
     # Success Level
     level_str = ""
     if result.get("success_level") != "NONE":
@@ -179,15 +195,11 @@ def print_dice_result(result: dict):
         level_str = f"\n[bold {color}]{level}[/bold {color}]"
 
     console.print(Panel(
-        f"{visual_row}\n\n[bold]Total: {total_str}[/bold]{level_str}",
+        f"{visual_row}\n\n[bold]Total: {total_str}[/bold]{mod_str}{level_str}",
         title="[bold #FFD700]Resultado de la Tirada[/bold #FFD700]",
         border_style=COLOR_GOLD,
         padding=(1, 2)
     ))
-
-def get_user_input() -> str:
-    console.print("[dim]Comandos: /roll [N] | /save | /quit[/dim]")
-    return Prompt.ask(f"[bold {COLOR_GOLD}]Jugador[/bold {COLOR_GOLD}]")
 
 def show_loading(message: str = "Consultando los archivos..."):
     return console.status(f"[bold {COLOR_GOLD}]{message}[/bold {COLOR_GOLD}]", spinner="dots")
@@ -230,4 +242,3 @@ def select_action():
             print_help()
         else:
             return choice
-

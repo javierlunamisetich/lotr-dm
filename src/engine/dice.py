@@ -41,12 +41,33 @@ def roll_success_die(weary: bool = False) -> Tuple[int, str]:
         
     return value, display
 
-def roll_pool(success_dice: int, weary: bool = False, target_number: int = None) -> Dict:
+def roll_pool(success_dice: int, weary: bool = False, target_number: int = None, favoured: bool = False, ill_favoured: bool = False) -> Dict:
     """
     Rolls a pool of dice: 1 Feat Die + N Success Dice.
     If target_number is provided, calculates success level.
     """
-    feat_val, feat_str = roll_feat_die(weary)
+    # Handle Favoured/Ill-favoured
+    if favoured and not ill_favoured:
+        val1, str1 = roll_feat_die(weary)
+        val2, str2 = roll_feat_die(weary)
+        # Max logic: 12 is best, 0 (Eye) is worst?
+        # Actually in TOR, Favoured means roll 2 Feat dice and keep best.
+        # Best is usually higher number, but runes have special meaning.
+        # We'll assume numeric value comparison, where 12 (Gandalf) > 11 > ... > 1 > 0 (Eye).
+        if val1 >= val2:
+            feat_val, feat_str = val1, str1
+        else:
+            feat_val, feat_str = val2, str2
+    elif ill_favoured and not favoured:
+        val1, str1 = roll_feat_die(weary)
+        val2, str2 = roll_feat_die(weary)
+        # Keep worst
+        if val1 <= val2:
+            feat_val, feat_str = val1, str1
+        else:
+            feat_val, feat_str = val2, str2
+    else:
+        feat_val, feat_str = roll_feat_die(weary)
     
     success_results = []
     total_score = feat_val
@@ -70,7 +91,9 @@ def roll_pool(success_dice: int, weary: bool = False, target_number: int = None)
         "tengwars": tengwars,
         "is_auto_success": is_auto_success,
         "is_eye": is_eye,
-        "success_level": "NONE"
+        "success_level": "NONE",
+        "favoured": favoured,
+        "ill_favoured": ill_favoured
     }
     
     if target_number is not None:
