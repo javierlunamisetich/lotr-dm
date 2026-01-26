@@ -8,7 +8,6 @@ from src.ai import DungeonMaster
 from src.knowledge import library
 from src.engine import dice, state, party, Character
 import src.ui as ui
-from src.audio import audio
 
 # Load environment variables
 load_dotenv()
@@ -35,20 +34,47 @@ def main():
     # Initialize DM (Layer C -> AI)
     dm = DungeonMaster(api_key=api_key)
     
-    # Start Audio (Layer C -> Audio)
-    audio.start()
+    # Initialize Command Manager (Layer C -> Commands)
+    from src.ui.commands import CommandManager
+    cmd_manager = CommandManager(dm)
 
     # Main Menu
     choice = ui.select_action()
 
     if choice == "1": # Start New Game
+        # Character Creation Phase (Layer C -> Layer A)
+        try:
+            from src.ui.character_creation import run_character_creation
+            new_characters = run_character_creation()
+            
+            # Update Party (Layer A)
+            party.members = new_characters
+            # Reset fellowship pool based on number of players? 
+            # For now, default is 0 or maybe equal to number of players.
+            party.fellowship_pool = len(new_characters) 
+            
+        except KeyboardInterrupt:
+            return # Back to main menu
+        except Exception as e:
+            ui.print_error(f"Error durante la creación de personajes: {e}")
+            return
+
         with ui.show_loading("Cargando Reglas y Contexto (Capa de Conocimiento)..."):
             try:
                 # Load Knowledge (Layer B)
                 library.load_sources(PDF_PATHS)
                 context_text = library.get_context()
+                
+                # Load Story Context
+                story_path = os.path.join(BASE_DIR, "assets", "story.md")
+                if os.path.exists(story_path):
+                    with open(story_path, "r") as f:
+                        story_text = f.read()
+                    context_text += f"\n\n=== HISTORIA BASE ===\n{story_text}"
+                    ui.print_system_message("Historia base cargada.")
+                
                 dm.load_context(context_text)
-                ui.print_system_message(f"Se han cargado {len(context_text)} caracteres de reglas.")
+                ui.print_system_message(f"Se han cargado {len(context_text)} caracteres de reglas y contexto.")
             except Exception as e:
                 ui.print_error(f"Failed to load PDFs: {e}")
         
@@ -98,6 +124,9 @@ def main():
     elif choice == "4": # Exit
         sys.exit(0)
 
+    # Initialize Director (Layer C -> AI)
+    from src.ai.director import director
+
     # Game Loop
     while True:
         try:
@@ -109,134 +138,32 @@ def main():
             if not user_input.strip():
                 continue
 
-            # Command Handling
-            if user_input.lower().startswith('/char add'):
-                name = user_input[10:].strip()
-                if name:
-                    new_char = Character(name)
-                    party.add_member(new_char)
-                    ui.print_system_message(f"Personaje '{name}' añadido a la compañía.")
-                else:
-                    ui.print_error("Uso: /char add [Nombre]")
-                continue
-
-            if user_input.lower().startswith('/roll'):
-                parts = user_input.lower().split()
-                success_dice = 0
-                weary = False
-                tn = None
-                favoured = False
-                ill_favoured = False
-                
-                # Parse args: /roll 3 weary tn 14 fav
-                i = 1
-                while i < len(parts):
-                    part = parts[i]
-                    if part.isdigit():
-                        if i > 1 and parts[i-1] == 'tn':
-                            tn = int(part)
-                        else:
-                            success_dice = int(part)
-                    elif 'cansado' in part or 'weary' in part:
-                        weary = True
-                    elif 'fav' in part:
-                        favoured = True
-                    elif 'des' in part or 'ill' in part:
-                        ill_favoured = True
-                    i += 1
-                
-                # Execute Rule (Layer A)
-                result = dice.roll_pool(success_dice, weary, target_number=tn, favoured=favoured, ill_favoured=ill_favoured)
-                ui.print_dice_result(result)
-                
-                # Send result to AI (Layer C -> AI)
-                roll_summary = f"[SYSTEM] Player rolled: Total {result['total']} (Feat: {result['feat_die']}, Success: {result['success_dice']})"
-                if result['is_auto_success']: roll_summary += " - AUTOMATIC SUCCESS (Gandalf)"
-                if result['is_eye']: roll_summary += " - EYE OF SAURON"
-                if result.get("success_level") != "NONE": roll_summary += f" - Result: {result['success_level']}"
-                if favoured: roll_summary += " (Favoured)"
-                if ill_favoured: roll_summary += " (Ill-favoured)"
-                
-                with ui.show_loading("El Maestro del Saber evalúa tu tirada..."):
-                    pass
-                
-                response_stream = dm.send_message(roll_summary, stream=True)
-                ui.stream_dm_response(response_stream)
-                continue
-
-            if user_input.lower() in ['/quit', '/exit']:
-                if ui.Prompt.ask("¿Guardar antes de salir?", choices=["s", "n"], default="s") == "s":
-                    save_path = ui.Prompt.ask("Nombre del archivo", default="savegame.json")
-                    
-                    full_save = {
-                        "history": dm.get_history(),
-                        "state": state.to_dict(),
-                        "party": party.to_dict()
-                    }
-                    
-                    with open(save_path, 'w') as f:
-                        json.dump(full_save, f, indent=2)
-                        
-                    ui.print_system_message(f"Guardado en {save_path}")
+            # Delegate to CommandManager
+            if not cmd_manager.handle(user_input):
                 break
+                
+            # If command didn't handle it (returned True), it might be a chat message
+            # But currently CommandManager handles everything or returns False to exit?
+            # Wait, let's check CommandManager. 
+            # If it returns True, it means "handled, continue loop". 
+            # If it returns False, it means "exit loop".
+            # We need a way to send chat messages to DM if it's not a command.
             
-            if user_input.lower() == '/save':
-                save_path = ui.Prompt.ask("Nombre del archivo", default="savegame.json")
-                
-                full_save = {
-                    "history": dm.get_history(),
-                    "state": state.to_dict(),
-                    "party": party.to_dict()
-                }
-                
-                with open(save_path, 'w') as f:
-                    json.dump(full_save, f, indent=2)
-                ui.print_system_message(f"Guardado en {save_path}")
-                continue
+            if not user_input.startswith("/"):
+                # It's a roleplay action
+                with ui.show_loading("El Maestro del Saber está pensando..."):
+                    response = dm.send_message(user_input)
+                    
+                    # Director parses the response
+                    clean_text, triggers = director.parse_response(response)
+                    
+                    # Handle Triggers
+                    director.handle_triggers(triggers, ui_callback=ui.print_system_message)
+                    
+                    # Print Clean Response
+                    ui.print_dm_response(clean_text)
 
-            if user_input.lower() == '/voice':
-                is_on = audio.toggle()
-                status = "ACTIVADA" if is_on else "DESACTIVADA"
-                ui.print_system_message(f"Voz {status}")
-                continue
-
-            if user_input.lower().startswith('/spend hope'):
-                # Usage: /spend hope [Character Name]
-                parts = user_input.split(maxsplit=2)
-                if len(parts) < 3:
-                    ui.print_error("Uso: /spend hope [Nombre del Personaje]")
-                    continue
-                
-                char_name = parts[2]
-                from src.character import party
-                char = party.get_member(char_name)
-                
-                if char:
-                    if char.hope > 0:
-                        char.hope -= 1
-                        ui.print_system_message(f"{char.name} ha gastado 1 punto de Esperanza. (Esperanza actual: {char.hope})")
-                        ui.print_system_message("Recuerda sumar +1 dado de éxito a tu tirada (o +2 si estás Inspirado).")
-                        # Notify AI
-                        dm.send_message(f"[SYSTEM] {char.name} spent 1 Hope point. Current Hope: {char.hope}.")
-                    else:
-                        ui.print_error(f"{char.name} no tiene puntos de Esperanza.")
-                else:
-                    ui.print_error(f"Personaje '{char_name}' no encontrado.")
-                continue
-
-            if user_input.lower() == '/phase':
-                new_phase = state.toggle_phase()
-                ui.print_system_message(f"Fase cambiada a: {new_phase}")
-                # Notify AI of phase change
-                dm.send_message(f"[SYSTEM] Game Phase changed to: {new_phase}")
-                continue
-
-            # Regular chat
-            with ui.show_loading("El Maestro del Saber está escribiendo..."):
-                pass 
-            
-            response_stream = dm.send_message(user_input, stream=True)
-            ui.stream_dm_response(response_stream)
+        except KeyboardInterrupt:
                 
         except KeyboardInterrupt:
             break

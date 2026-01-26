@@ -57,6 +57,14 @@ class Character:
     def add_weapon(self, weapon: Weapon):
         self.weapons.append(weapon)
 
+    def get_skill_rank(self, skill_name: str) -> int:
+        """Returns the rank of a skill (0-6). Case insensitive."""
+        skill_name = skill_name.lower()
+        for s, rank in self.skills.items():
+            if s.lower() == skill_name:
+                return rank
+        return 0
+
     def to_dict(self):
         return {
             "name": self.name,

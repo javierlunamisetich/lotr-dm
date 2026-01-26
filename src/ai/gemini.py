@@ -4,7 +4,7 @@ from typing import List, Optional
 import json
 
 class DungeonMaster:
-    def __init__(self, api_key: str, model_name: str = "gemini-1.5-flash"):
+    def __init__(self, api_key: str, model_name: str = "gemini-2.0-flash-exp"):
         genai.configure(api_key=api_key)
         self.model = genai.GenerativeModel(model_name)
         self.chat = None
@@ -22,7 +22,12 @@ class DungeonMaster:
             "**IMPORTANTE**:\n"
             "- Nunca inventes números si puedes consultarlos.\n"
             "- Si una regla es ambigua, usa un juicio razonable pero avisa.\n"
-            "- El idioma de la partida es ESPAÑOL."
+            "- El idioma de la partida es ESPAÑOL.\n\n"
+            "**TRIGGERS (IMPORTANTE)**:\n"
+            "Para interactuar con el motor de juego, usa los siguientes comandos ocultos al final de tu respuesta:\n"
+            "- Si se inicia un combate: `[COMBAT_START: Nombre del Enemigo]`\n"
+            "- Si ocurre un evento clave: `[EVENT: Nombre del Evento]`\n"
+            "- Si cambia una misión: `[QUEST_UPDATE: Nombre de la Misión | Estado (Activa/Completada/Fallida)]`"
         )
 
     def load_context(self, text: str):

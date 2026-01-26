@@ -1,0 +1,46 @@
+{
+    "Goblin Archer": {
+        "attribute_level": 2,
+        "endurance": 12,
+        "might": 1,
+        "hate": 3,
+        "parry": 14,
+        "armor": 2,
+        "weapons": [
+            {"name": "Arco de Tejo", "damage": 4, "edge": 10, "injury": 12}
+        ]
+    },
+    "Orc Soldier": {
+        "attribute_level": 4,
+        "endurance": 20,
+        "might": 2,
+        "hate": 5,
+        "parry": 15,
+        "armor": 3,
+        "weapons": [
+            {"name": "Cimitarra Curva", "damage": 5, "edge": 9, "injury": 14}
+        ]
+    },
+    "Attercop (Spider)": {
+        "attribute_level": 5,
+        "endurance": 24,
+        "might": 3,
+        "hate": 6,
+        "parry": 16,
+        "armor": 2,
+        "weapons": [
+            {"name": "Mordisco Venenoso", "damage": 6, "edge": 10, "injury": 14}
+        ]
+    },
+    "Bandit": {
+        "attribute_level": 3,
+        "endurance": 16,
+        "might": 1,
+        "hate": 2,
+        "parry": 13,
+        "armor": 2,
+        "weapons": [
+            {"name": "Garrote", "damage": 3, "edge": 11, "injury": 12}
+        ]
+    }
+}

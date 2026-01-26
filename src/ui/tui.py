@@ -9,7 +9,6 @@ from rich.text import Text
 from rich.table import Table
 import time
 
-from src.audio import audio
 from src.engine import state, party
 
 console = Console()
@@ -73,9 +72,6 @@ def stream_dm_response(response_generator):
             text_chunk = chunk.text
             full_text += text_chunk
             
-            # Send to audio
-            audio.speak(text_chunk)
-            
             # Update the panel with the current full text
             live.update(Panel(
                 Markdown(full_text), 
@@ -85,16 +81,15 @@ def stream_dm_response(response_generator):
             ))
 
 def get_user_input() -> str:
-    audio_status = "[bold green]ON[/bold green]" if audio.enabled else "[dim red]OFF[/dim red]"
-    console.print(f"[dim]Comandos: /roll [N] | /save | /voice ({audio_status}) | /quit[/dim]")
+    console.print(f"[dim]Comandos: /roll [N] | /save | /quit[/dim]")
     return Prompt.ask(f"[bold {COLOR_GOLD}]Jugador[/bold {COLOR_GOLD}]")
 
 def print_state_panel():
     """Displays the current game state (Roles, Combat, etc)."""
     
     # Phase Header
-    phase_color = "red" if state.phase == "Adventuring" else "green"
-    phase_icon = "⚔️" if state.phase == "Adventuring" else "🏡"
+    phase_color = "red" if state.phase == "Aventura" else "green"
+    phase_icon = "⚔️" if state.phase == "Aventura" else "🏡"
     console.print(Panel(f"[bold {phase_color}]{phase_icon} FASE: {state.phase.upper()} {phase_icon}[/bold {phase_color}]", style=phase_color))
     
     # Party Table
@@ -132,6 +127,14 @@ def print_state_panel():
         if chars:
             has_combat = True
             combat_table.add_row(f"[red]{stance}[/red]", ", ".join(chars))
+
+    # Quest Table
+    quest_table = Table(title="[bold]Misiones[/bold]", box=None, show_header=False)
+    has_quests = False
+    for q in state.quests:
+        has_quests = True
+        status_color = "green" if q['status'] == "Completada" else "yellow"
+        quest_table.add_row(f"[cyan]{q['name']}[/cyan]", f"[{status_color}]{q['status']}[/{status_color}]")
             
     # Combine into a layout
     from rich.console import Group
@@ -140,6 +143,7 @@ def print_state_panel():
     if party.members: panels.append(party_table)
     if any(state.journey_roles.values()): panels.append(journey_table)
     if has_combat: panels.append(combat_table)
+    if has_quests: panels.append(quest_table)
     
     if panels:
         console.print(Panel(Group(*panels), title="[bold]Estado de la Partida[/bold]", border_style="blue", padding=(0, 2)))
